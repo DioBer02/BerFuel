@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BerFuel">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="theme-color" content="#0b6e4f">
+<title>BerFuel</title>
+<style>
+  :root{
+    --bg:#f2f2f7; --card:#ffffff; --text:#1c1c1e; --muted:#6e6e73; --line:#e5e5ea;
+    --accent:#0b6e4f; --accent-soft:#e3f2ec; --danger:#d70015; --input:#f2f2f7;
+    --orange:#c45500; --orange-soft:#fdebd8; --blue:#0a60d6; --blue-soft:#e1ecfb; --red:#d70015; --red-soft:#fbe3e5;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000000; --card:#1c1c1e; --text:#f2f2f7; --muted:#98989f; --line:#2c2c2e;
+      --accent:#30d158; --accent-soft:#12301d; --danger:#ff453a; --input:#2c2c2e;
+      --orange:#ff9f0a; --orange-soft:#3a2509; --blue:#409cff; --blue-soft:#0d2340; --red:#ff453a; --red-soft:#3d1210;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+    -webkit-text-size-adjust:100%}
+  body{padding:calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px)
+       calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 16px)}
+  .wrap{max-width:520px;margin:0 auto}
+  h1{font-size:30px;font-weight:700;margin:8px 4px 16px;letter-spacing:-.5px}
+  h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin:24px 16px 8px}
+  .card{background:var(--card);border-radius:14px;padding:16px}
+  .field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .field:last-of-type{border-bottom:none}
+  .field label{font-size:17px}
+  .field .inp{display:flex;align-items:center;gap:6px}
+  .field input{font:inherit;font-size:17px;text-align:right;width:130px;border:none;border-radius:8px;
+    background:var(--input);color:var(--text);padding:9px 10px;outline:none;-webkit-appearance:none;appearance:none}
+  .field input[type=date]{width:auto;min-width:140px}
+  .field input{cursor:pointer;caret-color:transparent}
+  .field input.active{box-shadow:0 0 0 2px var(--accent)}
+  body.kp-open{padding-bottom:calc(env(safe-area-inset-bottom) + 300px)}
+  .keypad{position:fixed;left:0;right:0;bottom:0;z-index:60;display:none;
+    padding:8px calc(env(safe-area-inset-right) + 6px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 6px);
+    background:#d1d3d9;border-top:1px solid rgba(0,0,0,.08)}
+  @media (prefers-color-scheme: dark){ .keypad{background:#1f1f21;border-top-color:rgba(255,255,255,.06)} }
+  .keypad.show{display:block}
+  .kp-head{display:flex;justify-content:center;font-size:13px;color:var(--muted);padding:0 0 6px}
+  .kp-grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;max-width:520px;margin:0 auto}
+  .kp-grid button{font:inherit;font-size:24px;height:50px;border:none;border-radius:9px;background:#fff;color:#000;
+    box-shadow:0 1px 0 rgba(0,0,0,.3);cursor:pointer;display:flex;align-items:center;justify-content:center;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  @media (prefers-color-scheme: dark){ .kp-grid button{background:#4a4a4c;color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.6)} }
+  .kp-grid button.fn{background:#aeb3be;font-size:18px}
+  @media (prefers-color-scheme: dark){ .kp-grid button.fn{background:#2c2c2e} }
+  .kp-grid button.fn svg{width:26px;height:26px}
+  .kp-grid button:disabled{opacity:.35}
+  .kp-grid button:active{filter:brightness(.85)}
+  .kp-grid button.done{grid-column:span 2;background:var(--accent);color:#fff;font-weight:600;font-size:18px}
+  @media (prefers-color-scheme: dark){ .kp-grid button.done{color:#000} }
+  .unit{color:var(--muted);font-size:15px;width:16px}
+  .result{margin-top:14px;background:var(--accent-soft);border-radius:12px;padding:14px;text-align:center}
+  .result .val{font-size:40px;font-weight:700;color:var(--accent);letter-spacing:-1px;line-height:1.1}
+  .result .lbl{font-size:14px;color:var(--muted);margin-top:2px}
+  button.primary{margin-top:14px;width:100%;font:inherit;font-size:17px;font-weight:600;border:none;border-radius:12px;
+    padding:14px;background:var(--accent);color:#fff;cursor:pointer}
+  @media (prefers-color-scheme: dark){ button.primary{color:#000} }
+  button.primary:disabled{opacity:.4}
+  .msg{min-height:20px;text-align:center;font-size:14px;color:var(--muted);margin-top:8px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:var(--card);border-radius:14px;padding:14px}
+  .stat.big{grid-column:1 / -1;text-align:center}
+  .stat .v{font-size:22px;font-weight:700}
+  .stat.big .v{font-size:36px;color:var(--accent);letter-spacing:-1px}
+  .stat .k{font-size:13px;color:var(--muted);margin-top:2px}
+  ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:14px;overflow:hidden}
+  li{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  li:last-child{border-bottom:none}
+  li .main{flex:1;min-width:0}
+  li .d{font-size:15px;font-weight:600}
+  li .s{font-size:13px;color:var(--muted);margin-top:2px}
+  li .c{font-size:17px;font-weight:700;color:var(--accent);white-space:nowrap}
+  li .c small{font-size:12px;font-weight:500;color:var(--muted)}
+  button.del{font:inherit;font-size:13px;border:none;background:transparent;color:var(--muted);padding:6px 8px;border-radius:8px;cursor:pointer}
+  button.del.armed{background:var(--danger);color:#fff}
+  .empty{background:var(--card);border-radius:14px;padding:20px;text-align:center;color:var(--muted);font-size:15px}
+  .wheelbox{padding:12px 0 4px;border-top:1px solid var(--line)}
+  .wheelbox .ttl{font-size:17px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline}
+  .wheelbox .ttl span{font-size:14px;color:var(--muted)}
+  .wheel-wrap{position:relative;height:96px;margin:0 auto;max-width:200px}
+  .band{position:absolute;left:0;right:0;top:32px;height:32px;border-radius:8px;background:var(--input);pointer-events:none}
+  .wheel{position:relative;height:96px;overflow-y:scroll;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;
+    scrollbar-width:none;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 30%,#000 70%,transparent);
+    mask-image:linear-gradient(to bottom,transparent,#000 30%,#000 70%,transparent);overscroll-behavior:contain}
+  .wheel::-webkit-scrollbar{display:none}
+  .wheel .pad{height:32px}
+  .wheel .it{height:32px;line-height:32px;text-align:center;scroll-snap-align:center;font-size:16px;color:var(--muted);
+    cursor:pointer;user-select:none;-webkit-user-select:none;transition:color .1s}
+  .wheel .it.sel{color:var(--orange);font-weight:600;font-size:18px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .two .full{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;text-align:left}
+  .two .full .rt{margin:0}
+  .two .full .val2{white-space:nowrap;margin-left:10px}
+  .two .result.red .val2{white-space:nowrap;font-size:20px}
+  .two .full .val2{color:var(--blue)}
+  .result.orange{background:var(--orange-soft)}
+  .two .result.orange .val, .two .result.orange .val2{color:var(--orange)}
+  .result.blue{background:var(--blue-soft)}
+  .result.red{background:var(--red-soft)}
+  .two .result.red .val2{color:var(--red)}
+  .odo-in{display:block;width:100%;margin:2px 0 4px;font:inherit;font-size:24px;font-weight:700;letter-spacing:-.5px;
+    text-align:center;color:var(--blue);background:rgba(127,127,127,.14);border:none;border-radius:8px;padding:6px 4px;
+    outline:none;cursor:pointer;caret-color:transparent;-webkit-appearance:none;appearance:none}
+  .odo-in::placeholder{color:var(--muted);font-weight:500;font-size:16px}
+  .odo-in.active{box-shadow:0 0 0 2px var(--blue)}
+  .two .sep{height:1px;background:rgba(127,127,127,.3);margin:5px 6px}
+  .two .val2{font-size:20px;font-weight:700;letter-spacing:-.5px;line-height:1.15}
+  .result:not(.alt) .val2{color:var(--accent)}
+  .two .result{margin-top:0;padding:8px 8px}
+  .two .result .val{font-size:24px;line-height:1.15}
+  .two .result .lbl{font-size:12px;margin-top:0}
+  .two .result .rt{margin-bottom:2px}
+  .result.alt{background:var(--input)}
+  .result.alt .val{color:var(--text)}
+  .rt{font-size:14px;font-weight:600;color:var(--text);margin-bottom:4px;line-height:1.25}
+  li .ox{color:var(--orange)}
+  li .s.ox{font-size:17px;font-weight:700;margin-top:4px}
+  li .c2.diff{color:var(--blue)}
+  li .c2{font-size:17px;font-weight:700;color:var(--orange);margin-top:4px;white-space:nowrap}
+  li .c2 small{font-size:12px;font-weight:500;color:var(--muted)}
+  button.reset{margin-top:12px;width:100%;font:inherit;font-size:17px;font-weight:600;border:none;border-radius:12px;
+    padding:14px;background:var(--card);color:var(--danger);cursor:pointer}
+  button.reset.armed{background:var(--danger);color:#fff}
+  button.reset:disabled{opacity:.4}
+  .foot{font-size:13px;color:var(--muted);text-align:center;margin-top:24px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <div class="field">
+      <label for="km">Gefahrene km</label>
+      <span class="inp"><input id="km" inputmode="none" readonly placeholder="0"><span class="unit">km</span></span>
+    </div>
+    <div class="field">
+      <label for="liter">Getankte Menge</label>
+      <span class="inp"><input id="liter" inputmode="none" readonly placeholder="0,0"><span class="unit">l</span></span>
+    </div>
+
+    <div class="wheelbox">
+      <div class="ttl">Zuschlag auf 100 km</div>
+      <div class="wheel-wrap">
+        <div class="band"></div>
+        <div class="wheel" id="wheel" aria-label="Zuschlag auf 100 km" role="listbox"></div>
+      </div>
+    </div>
+
+    <div class="two">
+      <div class="result">
+        <div class="rt">Verbrauch</div>
+        <div class="val" id="live">– l</div>
+        <div class="lbl">Ø auf 100 km</div>
+        <div class="sep"></div>
+        <div class="val2" id="liveL">– l</div>
+        <div class="lbl">getankte Menge</div>
+      </div>
+      <div class="result orange">
+        <div class="rt" id="liveHint">Mit Zuschlag</div>
+        <div class="val" id="liveX">– l</div>
+        <div class="lbl">Ø auf 100 km</div>
+        <div class="sep"></div>
+        <div class="val2" id="liveLX">– l</div>
+        <div class="lbl">errechnete Menge</div>
+      </div>
+      <div class="result alt full">
+        <div><div class="rt">Letzte Tankfüllung</div><div class="lbl" id="lastSub">Ø mit Zuschlag auf 100 km</div></div>
+        <div class="val2" id="lastX" style="color:var(--orange)">– l</div>
+      </div>
+      <div class="result alt full">
+        <div><div class="rt">Differenz</div><div class="lbl">errechnete − getankte Menge</div></div>
+        <div class="val2" id="liveDiff">– l</div>
+      </div>
+      <div class="result blue">
+        <div class="rt">KM-Stand</div>
+        <input id="odo" class="odo-in" inputmode="none" readonly placeholder="eingeben" aria-label="KM-Stand manuell eingeben">
+        <div class="lbl">manuell eingeben</div>
+      </div>
+      <div class="result red">
+        <div class="rt">Aktueller KM-Stand</div>
+        <div class="val2" id="odoNow" style="margin:4px 0">– km</div>
+        <div class="lbl" id="odoHint">KM-Stand + gefahrene km</div>
+      </div>
+    </div>
+
+    <button class="primary" id="save" type="submit" disabled>Tankfüllung speichern</button>
+    <div class="msg" id="msg"></div>
+  </form>
+
+  <h2>Gesamt</h2>
+  <div class="stats">
+    <div class="stat"><div class="k" style="font-weight:600;color:var(--text);margin:0 0 4px">Ø Verbrauch auf 100 km</div><div class="v" id="avg" style="color:var(--accent)">–</div><div class="k">gemessen</div></div>
+    <div class="stat"><div class="k" style="font-weight:600;color:var(--text);margin:0 0 4px">Ø mit Zuschlag auf 100 km</div><div class="v" id="avgX" style="color:var(--orange)">–</div><div class="k">inkl. Zuschläge</div></div>
+    <div class="stat"><div class="v" id="sumKm">0</div><div class="k">km gesamt</div></div>
+    <div class="stat"><div class="v" id="sumL">0</div><div class="k">Liter gesamt</div></div>
+  </div>
+
+  <button type="button" class="reset" id="resetAll">Alle Tankfüllungen löschen</button>
+
+  <h2>Verlauf</h2>
+  <div id="list"></div>
+
+  <div class="foot" id="foot">
+    Deine Daten werden nur auf diesem Handy gespeichert.<br>Die App funktioniert auch ohne Internet.
+  </div>
+</div>
+
+<div class="keypad" id="keypad" aria-label="Zahlentastatur">
+  <div class="kp-head" id="kpHead"></div>
+  <div class="kp-grid">
+    <button type="button" data-k="1">1</button>
+    <button type="button" data-k="2">2</button>
+    <button type="button" data-k="3">3</button>
+    <button type="button" class="fn" data-k="prev" id="kpPrev" aria-label="Vorheriges Feld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button type="button" data-k="4">4</button>
+    <button type="button" data-k="5">5</button>
+    <button type="button" data-k="6">6</button>
+    <button type="button" class="fn" data-k="next" id="kpNext" aria-label="Nächstes Feld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button type="button" data-k="7">7</button>
+    <button type="button" data-k="8">8</button>
+    <button type="button" data-k="9">9</button>
+    <button type="button" class="fn" data-k="del" aria-label="Löschen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-5 6M12 9l5 6"/></svg></button>
+    <button type="button" data-k=",">,</button>
+    <button type="button" data-k="0">0</button>
+    <button type="button" class="done" data-k="done">Fertig</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var LS_KEY = "spritverbrauch.entries.v1";
+  var $ = function(id){ return document.getElementById(id); };
+  var kmEl = $("km"), lEl = $("liter"), saveBtn = $("save"), msgEl = $("msg");
+
+  var entries = [];          // {id, date, km, liters, created}
+  var col = null;            // db collection when available
+  var dbReady = false;
+  var EXTRA_KEY = "spritverbrauch.extra.v1";
+  var extra = 0;             // selected surcharge l/100 km
+
+  // ---------- helpers ----------
+  function parseNum(s){
+    if (s == null) return NaN;
+    s = String(s).trim().replace(/\s/g, "");
+    if (!s) return NaN;
+    // "1.234,5" -> 1234.5 ; "12,5" -> 12.5 ; "12.5" -> 12.5
+    if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+    var n = Number(s);
+    return isFinite(n) ? n : NaN;
+  }
+  function fmt(n, d){
+    return n.toLocaleString("de-DE", {minimumFractionDigits: d, maximumFractionDigits: d});
+  }
+  function today(){
+    var t = new Date(), m = String(t.getMonth()+1).padStart(2,"0"), d = String(t.getDate()).padStart(2,"0");
+    return t.getFullYear()+"-"+m+"-"+d;
+  }
+  function fmtDate(iso){
+    var p = (iso||"").split("-");
+    return p.length === 3 ? p[2]+"."+p[1]+"."+p[0] : iso;
+  }
+  function newId(){
+    return Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+  }
+  function lsLoad(){
+    try { var r = localStorage.getItem(LS_KEY); var a = r ? JSON.parse(r) : []; return Array.isArray(a) ? a : []; }
+    catch(e){ return []; }
+  }
+  function lsSave(){
+    try { localStorage.setItem(LS_KEY, JSON.stringify(entries)); } catch(e){}
+  }
+  function valid(e){
+    return e && typeof e.km === "number" && typeof e.liters === "number" && e.km > 0 && e.liters > 0;
+  }
+  function flash(t){
+    msgEl.textContent = t;
+    clearTimeout(flash._t);
+    flash._t = setTimeout(function(){ msgEl.textContent = ""; }, 3000);
+  }
+
+  // ---------- live calculation ----------
+  function updateLive(){
+    var km = parseNum(kmEl.value), l = parseNum(lEl.value);
+    var ok = km > 0 && l > 0;
+    var base = ok ? l / km * 100 : 0;
+    $("live").textContent = ok ? fmt(base, 1) + " l" : "– l";
+    $("liveX").textContent = ok ? fmt(base + extra, 1) + " l" : "– l";
+    var lh = $("liveHint"); lh.textContent = extra > 0 ? "Mit Zuschlag " : "Ohne Zuschlag";
+    if (extra > 0){ var hx = document.createElement("span"); hx.style.color = "var(--orange)"; hx.textContent = "+" + fmt(extra, 1) + " l"; lh.appendChild(hx); }
+    $("liveL").textContent = l > 0 ? fmt(l, 1) + " l" : "– l";
+    $("liveLX").textContent = ok ? fmt(l + extra * km / 100, 1) + " l" : "– l";
+    var diff = Math.round((ok ? extra * km / 100 : 0) * 10) / 10;
+    $("liveDiff").textContent = ok ? (diff > 0 ? "+ " : "") + fmt(diff, 1) + " l" : "– l";
+    saveBtn.disabled = !ok;
+    if (typeof renderOdo === "function") renderOdo();
+  }
+  kmEl.addEventListener("input", updateLive);
+  lEl.addEventListener("input", updateLive);
+
+  // ---------- odometer (KM-Stand) ----------
+  var ODO_KEY = "spritverbrauch.odo.v1";
+  var odoEl = $("odo");
+  var odoStart = NaN;
+  try { var o = localStorage.getItem(ODO_KEY); if (o !== null && o !== "") odoStart = Number(o); } catch(e){}
+  if (isFinite(odoStart)) odoEl.value = String(Math.round(odoStart)); else odoStart = NaN;
+  function savedKm(){
+    var t = 0; entries.filter(valid).forEach(function(e){ t += e.km; }); return t;
+  }
+  function renderOdo(){
+    var now = $("odoNow"), hint = $("odoHint");
+    if (!isFinite(odoStart)){ now.textContent = "– km"; hint.textContent = "KM-Stand + gefahrene km"; return; }
+    var total = odoStart + savedKm();
+    now.textContent = fmt(Math.round(total), 0) + " km";
+    var km = parseNum(kmEl.value);
+    hint.textContent = km > 0 ? "danach " + fmt(Math.round(total + km), 0) + " km" : "KM-Stand + gefahrene km";
+  }
+  var odoT;
+  function odoChanged(){
+    var v = parseNum(odoEl.value);
+    odoStart = v >= 0 ? v : NaN;
+    renderOdo();
+    clearTimeout(odoT);
+    odoT = setTimeout(function(){
+      try { if (isFinite(odoStart)) localStorage.setItem(ODO_KEY, String(odoStart)); else localStorage.removeItem(ODO_KEY); } catch(e){}
+      if (col){ col.doc("settings").set({ odoStart: isFinite(odoStart) ? odoStart : null }).catch(function(){}); }
+    }, 700);
+  }
+
+  // ---------- render ----------
+  function render(){
+    var list = entries.filter(valid).slice().sort(function(a,b){
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.created||0) - (a.created||0);
+    });
+    var sumKm = 0, sumL = 0;
+    var sumAdj = 0;
+    list.forEach(function(e){ sumKm += e.km; sumL += e.liters; sumAdj += e.liters + (e.extra || 0) * e.km / 100; });
+    $("avg").textContent = sumKm > 0 ? fmt(sumL / sumKm * 100, 1) + " l" : "–";
+    $("avgX").textContent = sumKm > 0 ? fmt(sumAdj / sumKm * 100, 1) + " l" : "–";
+    $("sumKm").textContent = fmt(sumKm, 0);
+    $("sumL").textContent = fmt(sumL, 1);
+
+    $("resetAll").disabled = !list.length;
+    renderOdo();
+    var last = null;
+    list.forEach(function(e){ if (!last || (e.created || 0) > (last.created || 0)) last = e; });
+    $("lastX").textContent = last ? fmt(last.liters / last.km * 100 + (last.extra || 0), 1) + " l" : "– l";
+    $("lastSub").textContent = "Ø mit Zuschlag auf 100 km" + (last ? " · " + fmtDate(last.date) : "");
+    var box = $("list");
+    box.textContent = "";
+    if (!list.length){
+      var em = document.createElement("div");
+      em.className = "empty";
+      em.textContent = "Noch keine Tankfüllungen gespeichert.";
+      box.appendChild(em);
+      return;
+    }
+    var ul = document.createElement("ul");
+    list.forEach(function(e){
+      var li = document.createElement("li");
+      var main = document.createElement("div"); main.className = "main";
+      var d = document.createElement("div"); d.className = "d"; d.textContent = fmtDate(e.date);
+      var s = document.createElement("div"); s.className = "s";
+      s.textContent = fmt(e.km, e.km % 1 ? 1 : 0) + " km · " + fmt(e.liters, 1) + " l";
+      main.appendChild(d); main.appendChild(s);
+      if (e.extra > 0){
+        var sx = document.createElement("div"); sx.className = "s ox";
+        sx.textContent = "+" + fmt(e.extra, 1) + "\u00a0l";
+        main.appendChild(sx);
+      }
+      var c = document.createElement("div"); c.className = "c";
+      c.textContent = fmt(e.liters / e.km * 100, 1) + " ";
+      var sm = document.createElement("small"); sm.textContent = "l/100 km"; c.appendChild(sm);
+      var cw = document.createElement("div"); cw.appendChild(c);
+      if (e.extra > 0){
+        var c2 = document.createElement("div"); c2.className = "c2";
+        c2.textContent = fmt(e.liters / e.km * 100 + e.extra, 1) + " ";
+        var sm2 = document.createElement("small"); sm2.textContent = "mit Zuschlag"; c2.appendChild(sm2);
+        cw.appendChild(c2);
+        var c3 = document.createElement("div"); c3.className = "c2 diff";
+        c3.textContent = "+ " + fmt(e.extra * e.km / 100, 1) + " l ";
+        var sm3 = document.createElement("small"); sm3.textContent = "Differenz"; c3.appendChild(sm3);
+        cw.appendChild(c3);
+      }
+      var del = document.createElement("button"); del.className = "del"; del.type = "button"; del.textContent = "Löschen";
+      del.addEventListener("click", function(){
+        if (!del.classList.contains("armed")){
+          del.classList.add("armed"); del.textContent = "Sicher?";
+          setTimeout(function(){ del.classList.remove("armed"); del.textContent = "Löschen"; }, 3000);
+          return;
+        }
+        removeEntry(e.id);
+      });
+      li.appendChild(main); li.appendChild(cw); li.appendChild(del);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
+
+  
+
+  // ---------- add / remove ----------
+  function addEntry(e){
+    entries.push(e); lsSave(); render();
+    if (col){
+      col.doc(e.id).set(e).catch(function(err){
+        if (err && err.code === "quota_exceeded") flash("Speicher voll – bitte alte Einträge löschen.");
+        else flash("Konnte nicht im Konto speichern, nur auf diesem Gerät.");
+      });
+    }
+  }
+  function removeEntry(id){
+    entries = entries.filter(function(x){ return x.id !== id; }); lsSave(); render();
+    if (col){ col.doc(id).delete().catch(function(){ flash("Löschen im Konto fehlgeschlagen."); }); }
+  }
+
+  $("form").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var km = parseNum(kmEl.value), l = parseNum(lEl.value);
+    if (!(km > 0 && l > 0)) return;
+    addEntry({ id: newId(), date: today(), km: km, liters: l, extra: extra, created: Date.now() });
+    flash("Gespeichert: " + fmt(l / km * 100, 1) + " l/100 km" + (extra > 0 ? " (mit Zuschlag " + fmt(l / km * 100 + extra, 1) + " l)" : ""));
+    kmEl.value = ""; lEl.value = "";
+    updateLive();
+    closePad();
+  });
+
+  // ---------- scroll wheel ----------
+  var wheel = $("wheel"), ITEM_H = 32;
+  var wheelVals = [0];
+  for (var v = 10; v <= 25; v++) wheelVals.push(v / 10);
+  var wheelItems = [];
+  (function buildWheel(){
+    var top = document.createElement("div"); top.className = "pad"; wheel.appendChild(top);
+    wheelVals.forEach(function(val, i){
+      var it = document.createElement("div");
+      it.className = "it"; it.setAttribute("role", "option");
+      it.textContent = val === 0 ? "kein Zuschlag" : "+ " + fmt(val, 1) + " l";
+      it.addEventListener("click", function(){ wheel.scrollTo({ top: i * ITEM_H, behavior: "smooth" }); });
+      wheel.appendChild(it); wheelItems.push(it);
+    });
+    var bot = document.createElement("div"); bot.className = "pad"; wheel.appendChild(bot);
+  })();
+  var selIdx = -1;
+  function selectIdx(i, persist){
+    i = Math.max(0, Math.min(wheelVals.length - 1, i));
+    if (i !== selIdx){
+      if (selIdx >= 0) { wheelItems[selIdx].classList.remove("sel"); wheelItems[selIdx].removeAttribute("aria-selected"); }
+      wheelItems[i].classList.add("sel"); wheelItems[i].setAttribute("aria-selected", "true");
+      selIdx = i; extra = wheelVals[i];
+      updateLive();
+    }
+    if (persist){ try { localStorage.setItem(EXTRA_KEY, String(extra)); } catch(e){} }
+  }
+  var wheelT;
+  wheel.addEventListener("scroll", function(){
+    selectIdx(Math.round(wheel.scrollTop / ITEM_H), false);
+    clearTimeout(wheelT);
+    wheelT = setTimeout(function(){ selectIdx(Math.round(wheel.scrollTop / ITEM_H), true); }, 150);
+  }, { passive: true });
+  (function initWheel(){
+    var saved = 0;
+    try { saved = parseFloat(localStorage.getItem(EXTRA_KEY)) || 0; } catch(e){}
+    var idx = wheelVals.indexOf(Math.round(saved * 10) / 10); if (idx < 0) idx = 0;
+    selectIdx(idx, false);
+    requestAnimationFrame(function(){ wheel.scrollTop = idx * ITEM_H; });
+  })();
+
+  // ---------- reset: delete all entries ----------
+  (function(){
+    var btn = $("resetAll"), t;
+    btn.addEventListener("click", function(){
+      if (!btn.classList.contains("armed")){
+        btn.classList.add("armed"); btn.textContent = "Wirklich alle löschen? Nochmal tippen";
+        clearTimeout(t);
+        t = setTimeout(function(){ btn.classList.remove("armed"); btn.textContent = "Alle Tankfüllungen löschen"; }, 4000);
+        return;
+      }
+      clearTimeout(t);
+      btn.classList.remove("armed"); btn.textContent = "Alle Tankfüllungen löschen";
+      var ids = entries.map(function(e){ return e.id; });
+      entries = []; lsSave(); render();
+      if (col){
+        var c = col;
+        (async function(){
+          for (var i = 0; i < ids.length; i++){ try { await c.doc(ids[i]).delete(); } catch(e){} }
+        })();
+      }
+      flash("Alle Tankfüllungen gelöscht.");
+    });
+  })();
+
+  // ---------- own number keypad with prev / next ----------
+  var pad = $("keypad"), kpHead = $("kpHead"), kpPrev = $("kpPrev"), kpNext = $("kpNext");
+  var fields = [kmEl, lEl, odoEl], names = ["Gefahrene km", "Getankte Menge", "KM-Stand"], maxDec = [1, 2, 0];
+  var act = -1;
+  function openPad(i){
+    if (act >= 0) fields[act].classList.remove("active");
+    act = i;
+    fields[i].classList.add("active");
+    kpHead.textContent = names[i];
+    kpPrev.disabled = i === 0;
+    kpNext.disabled = i === fields.length - 1;
+    pad.classList.add("show");
+    document.body.classList.add("kp-open");
+    var r = fields[i].getBoundingClientRect(), padTop = window.innerHeight - pad.offsetHeight;
+    if (r.bottom > padTop - 16 || r.top < 0) window.scrollBy({ top: r.top - Math.max(16, padTop / 3), behavior: "smooth" });
+  }
+  function closePad(){
+    if (act >= 0) fields[act].classList.remove("active");
+    act = -1;
+    pad.classList.remove("show");
+    document.body.classList.remove("kp-open");
+  }
+  function press(k){
+    if (act < 0) return;
+    if (k === "prev"){ if (act > 0) openPad(act - 1); return; }
+    if (k === "next"){ if (act < fields.length - 1) openPad(act + 1); return; }
+    if (k === "done"){ closePad(); return; }
+    var el = fields[act], v = el.value;
+    if (k === "del"){ v = v.slice(0, -1); }
+    else if (k === ","){ if (maxDec[act] === 0) return; if (v.indexOf(",") < 0) v = (v === "" ? "0" : v) + ","; }
+    else {
+      var c = v.indexOf(",");
+      if (c >= 0 && v.length - c - 1 >= maxDec[act]) return;
+      if (v.replace(",", "").length >= 7) return;
+      v = (v === "0") ? k : v + k;
+    }
+    el.value = v;
+    if (el === odoEl) odoChanged(); else updateLive();
+  }
+  fields.forEach(function(f, i){
+    f.addEventListener("pointerdown", function(e){ e.preventDefault(); openPad(i); });
+    f.addEventListener("focus", function(){ f.blur(); openPad(i); });
+  });
+  pad.addEventListener("pointerdown", function(e){ e.preventDefault(); });
+  pad.addEventListener("click", function(e){
+    var b = e.target.closest("button[data-k]");
+    if (b && !b.disabled) press(b.getAttribute("data-k"));
+  });
+  document.addEventListener("pointerdown", function(e){
+    if (act < 0) return;
+    if (pad.contains(e.target) || fields.indexOf(e.target) >= 0 || e.target.closest("#save")) return;
+    if (e.target.closest(".wheelbox")) return;
+    closePad();
+  });
+  document.addEventListener("keydown", function(e){
+    if (act < 0) return;
+    var k = e.key;
+    if (/^[0-9]$/.test(k)) press(k);
+    else if (k === "," || k === ".") press(",");
+    else if (k === "Backspace") press("del");
+    else if (k === "Tab"){ press(e.shiftKey ? "prev" : "next"); }
+    else if (k === "ArrowUp") press("prev");
+    else if (k === "ArrowDown") press("next");
+    else if (k === "Enter" || k === "Escape") press("done");
+    else return;
+    e.preventDefault();
+  });
+
+  // ---------- start ----------
+  entries = lsLoad().filter(valid);
+  render();
+  updateLive();
+
+})();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+}
+</script>
+</body>
+</html>
