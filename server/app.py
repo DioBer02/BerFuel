@@ -23,13 +23,23 @@ from aiohttp import web
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("berfuel")
 
-EMAIL = os.environ.get("RENAULT_EMAIL", "").strip()
-PASSWORD = os.environ.get("RENAULT_PASSWORD", "")
-VIN = os.environ.get("RENAULT_VIN", "").strip().upper()
-LOCALE = os.environ.get("RENAULT_LOCALE", "de_DE").strip() or "de_DE"
-ALLOWED = [o.strip().rstrip("/") for o in os.environ.get(
+def env(name: str, default: str = "") -> str:
+    """Umgebungsvariable lesen – Groß-/Kleinschreibung des Namens egal (Renault_Email = RENAULT_EMAIL)."""
+    if name in os.environ:
+        return os.environ[name]
+    for key, value in os.environ.items():
+        if key.strip().upper() == name:
+            return value
+    return default
+
+
+EMAIL = env("RENAULT_EMAIL").strip()
+PASSWORD = env("RENAULT_PASSWORD").strip("\r\n")
+VIN = env("RENAULT_VIN").strip().upper()
+LOCALE = env("RENAULT_LOCALE", "de_DE").strip() or "de_DE"
+ALLOWED = [o.strip().rstrip("/") for o in env(
     "ALLOWED_ORIGINS", "https://berfuel.onrender.com").split(",") if o.strip()]
-CACHE_S = int(os.environ.get("CACHE_SECONDS", "900") or 900)
+CACHE_S = int(env("CACHE_SECONDS", "900") or 900)
 LOGIN_BACKOFF_S = 6 * 3600   # nach falscher Anmeldung: 6 Stunden Pause
 ERROR_BACKOFF_S = 5 * 60     # nach sonstigem Fehler: 5 Minuten Pause
 TIMEOUT_S = 45
