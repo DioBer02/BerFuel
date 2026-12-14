@@ -118,6 +118,10 @@
     outline:none;cursor:pointer;caret-color:transparent;-webkit-appearance:none;appearance:none}
   .odo-in::placeholder{color:var(--muted);font-weight:500;font-size:16px}
   .odo-in.active{box-shadow:0 0 0 2px var(--blue)}
+  .odo-in.red-in{color:var(--red)}
+  .odo-in.red-in.active{box-shadow:0 0 0 2px var(--red)}
+  .autotag{display:block;font-size:12px;color:var(--blue);font-weight:600;margin-top:1px}
+  .autotag[hidden]{display:none}
   .two .sep{height:1px;background:rgba(127,127,127,.3);margin:5px 6px}
   .two .val2{font-size:20px;font-weight:700;letter-spacing:-.5px;line-height:1.15}
   .result:not(.alt) .val2{color:var(--accent)}
@@ -144,7 +148,7 @@
 <div class="wrap">
   <form class="card" id="form" autocomplete="off" novalidate>
     <div class="field">
-      <label for="km">Gefahrene km</label>
+      <label for="km">Gefahrene km<span class="autotag" id="kmAutoTag" hidden>automatisch aus KM-Stand</span></label>
       <span class="inp"><input id="km" inputmode="none" readonly placeholder="0"><span class="unit">km</span></span>
     </div>
     <div class="field">
@@ -187,13 +191,13 @@
       </div>
       <div class="result blue">
         <div class="rt">KM-Stand</div>
-        <input id="odo" class="odo-in" inputmode="none" readonly placeholder="eingeben" aria-label="KM-Stand manuell eingeben">
-        <div class="lbl">manuell eingeben</div>
+        <input id="odo" class="odo-in" inputmode="none" readonly placeholder="eingeben" aria-label="Aktueller KM-Stand">
+        <div class="lbl" id="odoSrc">manuell eingeben</div>
       </div>
       <div class="result red">
-        <div class="rt">Aktueller KM-Stand</div>
-        <div class="val2" id="odoNow" style="margin:4px 0">– km</div>
-        <div class="lbl" id="odoHint">KM-Stand + gefahrene km</div>
+        <div class="rt">Letzter KM-Stand</div>
+        <input id="odoLast" class="odo-in red-in" inputmode="none" readonly placeholder="–" aria-label="KM-Stand bei der letzten Tankfüllung">
+        <div class="lbl" id="odoHint">bei letzter Tankfüllung</div>
       </div>
     </div>
 
@@ -312,33 +316,110 @@
   lEl.addEventListener("input", updateLive);
 
   // ---------- odometer (KM-Stand) ----------
-  var ODO_KEY = "spritverbrauch.odo.v1";
-  var odoEl = $("odo");
-  var odoStart = NaN;
-  try { var o = localStorage.getItem(ODO_KEY); if (o !== null && o !== "") odoStart = Number(o); } catch(e){}
-  if (isFinite(odoStart)) odoEl.value = String(Math.round(odoStart)); else odoStart = NaN;
-  function savedKm(){
-    var t = 0; entries.filter(valid).forEach(function(e){ t += e.km; }); return t;
+  var MILEAGE_API = "https://berfuel-api.onrender.com";   // Adresse des Renault-Dienstes (nur in der Render-Fassung gesetzt)
+  var SET_KEY = "berfuel.settings.v1", ODO_KEY = "spritverbrauch.odo.v1";
+  var odoEl = $("odo"), lastEl = $("odoLast");
+  var S = { odoStart: null, odoNow: null, odoNowTs: null, odoNowSrc: null, lastOdo: null };
+  var kmAuto = false, kmManual = false, fetching = false, fetchErr = false, lastFetch = 0;
+  function num(v){ return (typeof v === "number" && isFinite(v)) ? v : NaN; }
+  function digits(v){ var d = String(v == null ? "" : v).replace(/\D/g, ""); return d ? Number(d) : NaN; }
+  function applySettings(o){
+    if (!o || typeof o !== "object") return;
+    for (var k in S) if (Object.prototype.hasOwnProperty.call(o, k) && (o[k] === null || typeof o[k] === "number" || typeof o[k] === "string")) S[k] = o[k];
+  }
+  try { var rawS = localStorage.getItem(SET_KEY); if (rawS) applySettings(JSON.parse(rawS)); } catch(e){}
+  try { if (S.odoStart == null){ var o0 = localStorage.getItem(ODO_KEY); if (o0 !== null && o0 !== "" && isFinite(Number(o0))) S.odoStart = Number(o0); } } catch(e){}
+  var setT = null;
+  function flushSettings(){
+    if (setT === null) return;
+    clearTimeout(setT); setT = null;
+    try { localStorage.setItem(SET_KEY, JSON.stringify(S)); } catch(e){}
+    if (col){ col.doc("settings").set(JSON.parse(JSON.stringify(S))).catch(function(){}); }
+  }
+  function saveSettingsSoon(){
+    if (setT !== null) clearTimeout(setT);
+    try { localStorage.setItem(SET_KEY, JSON.stringify(S)); } catch(e){}
+    setT = setTimeout(flushSettings, 600);
+  }
+  window.addEventListener("pagehide", flushSettings);
+  // KM-Stand bei der letzten gespeicherten Tankfüllung
+  function lastSavedOdo(){
+    var ov = num(S.lastOdo); if (isFinite(ov)) return ov;
+    var list = entries.filter(valid).slice().sort(function(a,b){ return (a.created||0) - (b.created||0); });
+    var base = NaN, after = 0;
+    list.forEach(function(e){ if (isFinite(num(e.odo))) { base = e.odo; after = 0; } else after += e.km; });
+    if (isFinite(base)) return base + after;
+    var st = num(S.odoStart);
+    return isFinite(st) ? st + after : NaN;
+  }
+  // Gefahrene km = aktueller KM-Stand − letzter gespeicherter KM-Stand (solange nicht von Hand geändert)
+  function autoKm(){
+    if (!kmManual){
+      var now = num(S.odoNow), last = lastSavedOdo();
+      if (isFinite(now) && isFinite(last) && now > last){ kmEl.value = String(Math.round(now - last)); kmAuto = true; }
+      else if (kmAuto){ kmEl.value = ""; kmAuto = false; }
+    }
+    updateLive();
+  }
+  function hhmm(ts){
+    var d = new Date(ts); if (isNaN(d)) return "";
+    var t = String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+    var n = new Date();
+    return d.toDateString() === n.toDateString() ? t : fmtDate(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")) + " " + t;
+  }
+  function srcText(){
+    if (fetching) return "wird vom Auto geholt …";
+    if (S.odoNowSrc === "auto" && S.odoNowTs) return "vom Auto · " + hhmm(S.odoNowTs);
+    if (fetchErr && MILEAGE_API) return "Auto nicht erreichbar";
+    if (S.odoNowSrc === "manual") return "manuell eingegeben";
+    return "manuell eingeben";
   }
   function renderOdo(){
-    var now = $("odoNow"), hint = $("odoHint");
-    if (!isFinite(odoStart)){ now.textContent = "– km"; hint.textContent = "KM-Stand + gefahrene km"; return; }
-    var total = odoStart + savedKm();
-    now.textContent = fmt(Math.round(total), 0) + " km";
+    var last = lastSavedOdo(), editing = (typeof act === "number") ? act : -1;
+    if (editing !== 3) lastEl.value = isFinite(last) ? String(Math.round(last)) : "";
+    if (editing !== 2) odoEl.value = isFinite(num(S.odoNow)) ? String(Math.round(S.odoNow)) : "";
     var km = parseNum(kmEl.value);
-    hint.textContent = km > 0 ? "danach " + fmt(Math.round(total + km), 0) + " km" : "KM-Stand + gefahrene km";
+    $("odoHint").textContent = !isFinite(last) ? "wird beim Speichern gesetzt"
+      : (km > 0 ? "danach " + fmt(Math.round(last + km), 0) + " km" : "bei letzter Tankfüllung");
+    $("odoSrc").textContent = srcText();
+    $("kmAutoTag").hidden = !kmAuto;
   }
-  var odoT;
-  function odoChanged(){
-    var v = parseNum(odoEl.value);
-    odoStart = v >= 0 ? v : NaN;
-    renderOdo();
-    clearTimeout(odoT);
-    odoT = setTimeout(function(){
-      try { if (isFinite(odoStart)) localStorage.setItem(ODO_KEY, String(odoStart)); else localStorage.removeItem(ODO_KEY); } catch(e){}
-      if (col){ col.doc("settings").set({ odoStart: isFinite(odoStart) ? odoStart : null }).catch(function(){}); }
-    }, 700);
+  function odoNowEdited(){
+    S.odoNow = isFinite(digits(odoEl.value)) ? digits(odoEl.value) : null;
+    S.odoNowSrc = S.odoNow == null ? null : "manual"; S.odoNowTs = Date.now();
+    saveSettingsSoon(); autoKm();
   }
+  function lastOdoEdited(){
+    S.lastOdo = isFinite(digits(lastEl.value)) ? digits(lastEl.value) : null;
+    saveSettingsSoon(); autoKm();
+  }
+  // KM-Stand automatisch vom Auto holen (Renault-Dienst bei Render)
+  async function fetchMileage(force){
+    if (!MILEAGE_API || fetching) return;
+    if (!force && Date.now() - lastFetch < 5 * 60 * 1000) return;
+    if (navigator.onLine === false) return;
+    lastFetch = Date.now(); fetching = true; fetchErr = false; renderOdo();
+    var ctl = (typeof AbortController === "function") ? new AbortController() : null;
+    var t = setTimeout(function(){ if (ctl) ctl.abort(); }, 90000);
+    try {
+      var r = await fetch(MILEAGE_API + "/api/mileage", { cache: "no-store", signal: ctl ? ctl.signal : undefined });
+      var j = await r.json();
+      var km = (j && typeof j.km === "number" && isFinite(j.km)) ? j.km : NaN;
+      if (r.ok && km > 0){
+        var cur = num(S.odoNow);
+        var takeIt = (typeof act !== "number" || act !== 2) && !(S.odoNowSrc === "manual" && isFinite(cur) && cur > km);
+        if (takeIt){
+          S.odoNow = km; S.odoNowSrc = "auto";
+          S.odoNowTs = (j.ts && !isNaN(Date.parse(j.ts))) ? Date.parse(j.ts) : Date.now();
+          saveSettingsSoon();
+        }
+      } else fetchErr = true;
+    } catch(e){ fetchErr = true; }
+    clearTimeout(t); fetching = false;
+    autoKm();
+  }
+  document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "visible") fetchMileage(false); });
+  window.addEventListener("online", function(){ fetchMileage(true); });
 
   // ---------- render ----------
   function render(){
@@ -432,11 +513,17 @@
     ev.preventDefault();
     var km = parseNum(kmEl.value), l = parseNum(lEl.value);
     if (!(km > 0 && l > 0)) return;
-    addEntry({ id: newId(), date: today(), km: km, liters: l, extra: extra, created: Date.now() });
+    var lastO = lastSavedOdo();
+    var odo = isFinite(lastO) ? lastO + km : num(S.odoNow);
+    var entry = { id: newId(), date: today(), km: km, liters: l, extra: extra, created: Date.now() };
+    if (isFinite(odo)) entry.odo = Math.round(odo * 10) / 10;
+    if (S.lastOdo != null){ S.lastOdo = null; saveSettingsSoon(); }
+    kmManual = false; kmAuto = false;
+    addEntry(entry);
     flash("Gespeichert: " + fmt(l / km * 100, 1) + " l/100 km" + (extra > 0 ? " (mit Zuschlag " + fmt(l / km * 100 + extra, 1) + " l)" : ""));
     kmEl.value = ""; lEl.value = "";
-    updateLive();
     closePad();
+    autoKm();
   });
 
   // ---------- scroll wheel ----------
@@ -493,7 +580,9 @@
       clearTimeout(t);
       btn.classList.remove("armed"); btn.textContent = "Alle Tankfüllungen löschen";
       var ids = entries.map(function(e){ return e.id; });
-      entries = []; lsSave(); render();
+      var keepOdo = lastSavedOdo();
+      if (isFinite(keepOdo)){ S.lastOdo = keepOdo; saveSettingsSoon(); }
+      entries = []; lsSave(); render(); autoKm();
       if (col){
         var c = col;
         (async function(){
@@ -506,11 +595,12 @@
 
   // ---------- own number keypad with prev / next ----------
   var pad = $("keypad"), kpHead = $("kpHead"), kpPrev = $("kpPrev"), kpNext = $("kpNext");
-  var fields = [kmEl, lEl, odoEl], names = ["Gefahrene km", "Getankte Menge", "KM-Stand"], maxDec = [1, 2, 0];
+  var fields = [kmEl, lEl, odoEl, lastEl], names = ["Gefahrene km", "Getankte Menge", "KM-Stand", "Letzter gespeicherter KM-Stand"], maxDec = [1, 2, 0, 0];
   var act = -1;
   function openPad(i){
     if (act >= 0) fields[act].classList.remove("active");
     act = i;
+    renderOdo();
     fields[i].classList.add("active");
     kpHead.textContent = names[i];
     kpPrev.disabled = i === 0;
@@ -523,6 +613,8 @@
   function closePad(){
     if (act >= 0) fields[act].classList.remove("active");
     act = -1;
+    renderOdo();
+    flushSettings();
     pad.classList.remove("show");
     document.body.classList.remove("kp-open");
   }
@@ -541,7 +633,9 @@
       v = (v === "0") ? k : v + k;
     }
     el.value = v;
-    if (el === odoEl) odoChanged(); else updateLive();
+    if (el === odoEl) odoNowEdited();
+    else if (el === lastEl) lastOdoEdited();
+    else { if (el === kmEl){ kmManual = v !== ""; kmAuto = false; } updateLive(); }
   }
   fields.forEach(function(f, i){
     f.addEventListener("pointerdown", function(e){ e.preventDefault(); openPad(i); });
@@ -575,7 +669,8 @@
   // ---------- start ----------
   entries = lsLoad().filter(valid);
   render();
-  updateLive();
+  autoKm();
+  fetchMileage(true);
 
 })();
 if ("serviceWorker" in navigator) {

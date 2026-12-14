@@ -1,5 +1,5 @@
 // Spritverbrauch – Offline-Speicher
-const CACHE = "berfuel-v5";
+const CACHE = "berfuel-v6";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -17,6 +17,7 @@ self.addEventListener("activate", (e) => {
 // Erst aus dem Speicher laden (funktioniert offline), im Hintergrund aktualisieren
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  if (new URL(e.request.url).origin !== location.origin) return; // z. B. Renault-Dienst: nie zwischenspeichern
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((cached) => {
       const net = fetch(e.request)
