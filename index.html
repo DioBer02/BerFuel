@@ -92,6 +92,15 @@
   .wheelbox{padding:12px 0 4px;border-top:1px solid var(--line)}
   .wheelbox .ttl{font-size:17px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline}
   .wheelbox .ttl span{font-size:14px;color:var(--muted)}
+  .wheelbox .ttl{align-items:center}
+  button.tank{font:inherit;font-size:15px;font-weight:700;border:none;border-radius:20px;padding:8px 14px;
+    background:var(--accent);color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation;white-space:nowrap}
+  @media (prefers-color-scheme: dark){ button.tank{color:#000} }
+  button.tank svg{width:18px;height:18px}
+  .wheelbox .ttl button.tank span{color:inherit;font-size:inherit}
+  button.tank:active{filter:brightness(.9)}
+  button.tank:disabled{opacity:.6}
   .wheel-wrap{position:relative;height:96px;margin:0 auto;max-width:200px}
   .band{position:absolute;left:0;right:0;top:32px;height:32px;border-radius:8px;background:var(--input);pointer-events:none}
   .wheel{position:relative;height:96px;overflow-y:scroll;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;
@@ -157,7 +166,9 @@
     </div>
 
     <div class="wheelbox">
-      <div class="ttl">Zuschlag auf 100 km</div>
+      <div class="ttl">Zuschlag auf 100 km
+        <button type="button" class="tank" id="tankBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M6.5 8h5M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/></svg><span id="tankTxt">Ich tanke</span></button>
+      </div>
       <div class="wheel-wrap">
         <div class="band"></div>
         <div class="wheel" id="wheel" aria-label="Zuschlag auf 100 km" role="listbox"></div>
@@ -394,7 +405,7 @@
     saveSettingsSoon(); autoKm();
   }
   // KM-Stand automatisch vom Auto holen (Renault-Dienst bei Render)
-  async function fetchMileage(force){
+  async function fetchMileage(force, fresh){
     if (!MILEAGE_API || fetching) return;
     if (!force && Date.now() - lastFetch < 5 * 60 * 1000) return;
     if (navigator.onLine === false) return;
@@ -402,7 +413,7 @@
     var ctl = (typeof AbortController === "function") ? new AbortController() : null;
     var t = setTimeout(function(){ if (ctl) ctl.abort(); }, 90000);
     try {
-      var r = await fetch(MILEAGE_API + "/api/mileage", { cache: "no-store", signal: ctl ? ctl.signal : undefined });
+      var r = await fetch(MILEAGE_API + "/api/mileage" + (fresh ? "?fresh=1" : ""), { cache: "no-store", signal: ctl ? ctl.signal : undefined });
       var j = await r.json();
       var km = (j && typeof j.km === "number" && isFinite(j.km)) ? j.km : NaN;
       if (r.ok && km > 0){
@@ -420,6 +431,29 @@
   }
   document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "visible") fetchMileage(false); });
   window.addEventListener("online", function(){ fetchMileage(true); });
+
+  // ---------- Button "Ich tanke": KM-Stand frisch vom Auto, gefahrene km ausrechnen ----------
+  (function(){
+    var btn = $("tankBtn"), txt = $("tankTxt");
+    btn.addEventListener("click", async function(){
+      if (btn.disabled) return;
+      if (MILEAGE_API){
+        btn.disabled = true; txt.textContent = "KM-Stand wird geholt …";
+        kmManual = false;
+        await fetchMileage(true, true);
+        btn.disabled = false; txt.textContent = "Ich tanke";
+        if (fetchErr) flash("Auto nicht erreichbar – KM-Stand bitte von Hand eintragen.");
+      } else {
+        flash("KM-Stand vom Auto gibt es nur in der BerFuel-App (berfuel.onrender.com).");
+      }
+      kmManual = false; autoKm();
+      var km = parseNum(kmEl.value);
+      if (!(km > 0)){
+        if (!isFinite(lastSavedOdo())) flash("Erste Tankfüllung: gefahrene km bitte einmal eintragen.");
+        if (typeof openPad === "function") openPad(0);
+      } else if (typeof openPad === "function") openPad(1);
+    });
+  })();
 
   // ---------- render ----------
   function render(){

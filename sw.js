@@ -1,5 +1,5 @@
 // Spritverbrauch – Offline-Speicher
-const CACHE = "berfuel-v6";
+const CACHE = "berfuel-v7";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {

@@ -124,8 +124,11 @@ async def mileage(request: web.Request):
         return answer(request, 503, error="not_configured",
                       message="Renault-Zugangsdaten fehlen bei Render.")
 
+    # ?fresh=1 (Button "Ich tanke"): höchstens 1 Minute alter Stand
+    max_age = 60 if request.query.get("fresh") == "1" else CACHE_S
+
     def cached_ok():
-        return state["km"] is not None and time.time() - state["fetched"] < CACHE_S
+        return state["km"] is not None and time.time() - state["fetched"] < max_age
 
     if cached_ok():
         return answer(request, km=state["km"], ts=state["ts"], cached=True)
