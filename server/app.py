@@ -55,6 +55,7 @@ state = {
     "fetched": 0.0,      # dito als Unix-Zeit
     "block_until": 0.0,  # vorher keine neue Abfrage bei Renault
     "error": None,       # letzter Fehlercode
+    "data_ts": None,     # Zeitpunkt, zu dem das Auto die Daten an Renault gemeldet hat (falls bekannt)
 }
 lock = asyncio.Lock()
 http: aiohttp.ClientSession | None = None
@@ -96,13 +97,23 @@ async def get_vehicle():
     raise RuntimeError("no_vehicle")
 
 
-async def read_km() -> float:
+async def read_km():
+    """Kilometerstand und – falls Renault ihn mitliefert – den Zeitpunkt der Fahrzeugmeldung."""
     v = await get_vehicle()
     cockpit = await v.get_cockpit()
     km = getattr(cockpit, "totalMileage", None)
     if km is None:
         raise RuntimeError("no_mileage")
-    return float(km)
+    raw = getattr(cockpit, "raw_data", None) or {}
+    data_ts = raw.get("timestamp") or raw.get("lastUpdateTime")
+    if not data_ts:
+        # Nur die Uhrzeit der letzten Fahrzeugmeldung, niemals die Position
+        try:
+            loc = await v.get_location()
+            data_ts = getattr(loc, "lastUpdateTime", None)
+        except Exception:
+            data_ts = None
+    return float(km), data_ts
 
 
 def cors(request: web.Request, resp: web.StreamResponse) -> web.StreamResponse:
@@ -131,23 +142,24 @@ async def mileage(request: web.Request):
         return state["km"] is not None and time.time() - state["fetched"] < max_age
 
     if cached_ok():
-        return answer(request, km=state["km"], ts=state["ts"], cached=True)
+        return answer(request, km=state["km"], ts=state["ts"], data_ts=state["data_ts"], cached=True)
 
     if time.time() < state["block_until"]:
         if state["km"] is not None:
-            return answer(request, km=state["km"], ts=state["ts"], cached=True, stale=True,
+            return answer(request, km=state["km"], ts=state["ts"], data_ts=state["data_ts"], cached=True, stale=True,
                           error=state["error"])
         return answer(request, 503, error=state["error"] or "paused",
                       message="Renault gerade nicht erreichbar, später erneut versuchen.")
 
     async with lock:
         if cached_ok():
-            return answer(request, km=state["km"], ts=state["ts"], cached=True)
+            return answer(request, km=state["km"], ts=state["ts"], data_ts=state["data_ts"], cached=True)
         try:
-            km = await asyncio.wait_for(read_km(), TIMEOUT_S)
-            state.update(km=km, ts=now_iso(), fetched=time.time(), error=None, block_until=0.0)
-            log.info("Kilometerstand geholt")
-            return answer(request, km=km, ts=state["ts"], cached=False)
+            km, data_ts = await asyncio.wait_for(read_km(), TIMEOUT_S)
+            state.update(km=km, ts=now_iso(), fetched=time.time(), error=None, block_until=0.0,
+                         data_ts=data_ts)
+            log.info("Kilometerstand geholt: %s km (Fahrzeugmeldung: %s)", km, data_ts or "unbekannt")
+            return answer(request, km=km, ts=state["ts"], data_ts=data_ts, cached=False)
         except LoginError as e:
             vehicle = None
             state.update(error="login_failed", block_until=time.time() + LOGIN_BACKOFF_S)
@@ -159,7 +171,7 @@ async def mileage(request: web.Request):
             log.warning("Abfrage fehlgeschlagen: %s", type(e).__name__)
 
     if state["km"] is not None:
-        return answer(request, km=state["km"], ts=state["ts"], cached=True, stale=True,
+        return answer(request, km=state["km"], ts=state["ts"], data_ts=state["data_ts"], cached=True, stale=True,
                       error=state["error"])
     return answer(request, 502, error=state["error"],
                   message="Kilometerstand konnte nicht geholt werden.")

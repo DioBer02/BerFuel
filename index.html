@@ -128,6 +128,14 @@
   .odo-in::placeholder{color:var(--muted);font-weight:500;font-size:16px}
   .odo-in.active{box-shadow:0 0 0 2px var(--blue)}
   .odo-in.red-in{color:var(--red)}
+  .rt-row{display:flex;align-items:center;justify-content:center;gap:6px}
+  button.refresh{width:30px;height:30px;border:none;border-radius:50%;background:var(--blue);color:#fff;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  @media (prefers-color-scheme: dark){ button.refresh{color:#000} }
+  button.refresh svg{width:17px;height:17px}
+  button.refresh.spin svg{animation:spin 1s linear infinite}
+  button.refresh:disabled{opacity:.7}
+  @keyframes spin{to{transform:rotate(360deg)}}
   .odo-in.red-in.active{box-shadow:0 0 0 2px var(--red)}
   .autotag{display:block;font-size:12px;color:var(--blue);font-weight:600;margin-top:1px}
   .autotag[hidden]{display:none}
@@ -201,7 +209,9 @@
         <div class="val2" id="liveDiff">– l</div>
       </div>
       <div class="result blue">
-        <div class="rt">KM-Stand</div>
+        <div class="rt rt-row">KM-Stand
+          <button type="button" class="refresh" id="odoRefresh" aria-label="KM-Stand vom Auto aktualisieren" title="KM-Stand aktualisieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></button>
+        </div>
         <input id="odo" class="odo-in" inputmode="none" readonly placeholder="eingeben" aria-label="Aktueller KM-Stand">
         <div class="lbl" id="odoSrc">manuell eingeben</div>
       </div>
@@ -330,7 +340,7 @@
   var MILEAGE_API = "https://berfuel-api.onrender.com";   // Adresse des Renault-Dienstes (nur in der Render-Fassung gesetzt)
   var SET_KEY = "berfuel.settings.v1", ODO_KEY = "spritverbrauch.odo.v1";
   var odoEl = $("odo"), lastEl = $("odoLast");
-  var S = { odoStart: null, odoNow: null, odoNowTs: null, odoNowSrc: null, lastOdo: null };
+  var S = { odoStart: null, odoNow: null, odoNowTs: null, odoNowSrc: null, odoDataTs: null, lastOdo: null };
   var kmAuto = false, kmManual = false, fetching = false, fetchErr = false, lastFetch = 0;
   function num(v){ return (typeof v === "number" && isFinite(v)) ? v : NaN; }
   function digits(v){ var d = String(v == null ? "" : v).replace(/\D/g, ""); return d ? Number(d) : NaN; }
@@ -376,10 +386,11 @@
     var d = new Date(ts); if (isNaN(d)) return "";
     var t = String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
     var n = new Date();
-    return d.toDateString() === n.toDateString() ? t : fmtDate(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")) + " " + t;
+    return d.toDateString() === n.toDateString() ? t : String(d.getDate()).padStart(2,"0") + "." + String(d.getMonth()+1).padStart(2,"0") + ". " + t;
   }
   function srcText(){
     if (fetching) return "wird vom Auto geholt …";
+    if (S.odoNowSrc === "auto" && S.odoDataTs && !isNaN(Date.parse(S.odoDataTs))) return "Auto-Stand " + hhmm(Date.parse(S.odoDataTs));
     if (S.odoNowSrc === "auto" && S.odoNowTs) return "vom Auto · " + hhmm(S.odoNowTs);
     if (fetchErr && MILEAGE_API) return "Auto nicht erreichbar";
     if (S.odoNowSrc === "manual") return "manuell eingegeben";
@@ -421,6 +432,7 @@
         var takeIt = (typeof act !== "number" || act !== 2) && !(S.odoNowSrc === "manual" && isFinite(cur) && cur > km);
         if (takeIt){
           S.odoNow = km; S.odoNowSrc = "auto";
+          S.odoDataTs = (j.data_ts && !isNaN(Date.parse(j.data_ts))) ? j.data_ts : null;
           S.odoNowTs = (j.ts && !isNaN(Date.parse(j.ts))) ? Date.parse(j.ts) : Date.now();
           saveSettingsSoon();
         }
@@ -431,6 +443,24 @@
   }
   document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "visible") fetchMileage(false); });
   window.addEventListener("online", function(){ fetchMileage(true); });
+
+  // ---------- Button ↻: KM-Stand vom Auto neu holen ----------
+  (function(){
+    var btn = $("odoRefresh");
+    btn.addEventListener("click", async function(){
+      if (btn.disabled) return;
+      if (!MILEAGE_API){ flash("KM-Stand vom Auto gibt es nur in der BerFuel-App (berfuel.onrender.com)."); return; }
+      var before = num(S.odoNow);
+      btn.disabled = true; btn.classList.add("spin");
+      await fetchMileage(true, true);
+      btn.disabled = false; btn.classList.remove("spin");
+      var now = num(S.odoNow);
+      if (fetchErr) flash("Auto nicht erreichbar – bitte später nochmal versuchen.");
+      else if (isFinite(now) && now !== before) flash("Neuer KM-Stand: " + fmt(Math.round(now), 0) + " km");
+      else if (isFinite(now)) flash("Renault meldet weiterhin " + fmt(Math.round(now), 0) + " km" +
+        (S.odoDataTs ? " (Stand vom Auto: " + hhmm(Date.parse(S.odoDataTs)) + ")" : "") + ".");
+    });
+  })();
 
   // ---------- Button "Ich tanke": KM-Stand frisch vom Auto, gefahrene km ausrechnen ----------
   (function(){
